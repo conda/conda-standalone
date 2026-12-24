@@ -96,8 +96,9 @@ $ conda.exe constructor uninstall [-h] --prefix PREFIX [--conda-clean] [--remove
    and `system` removes all files outside of that directory. Not recommended when multiple conda
    installations are on the system or when running on an environments directory.
 - `--remove-user-data`:
-  Removes the `~/.conda` directory. Not recommended when multiple conda installations are installed
-  on the system or when running on an environments directory.
+  Removes the `~/.conda` directory, except for environments in `~/.conda/envs`. Not recommended
+  when multiple conda installations are installed on the system or when running on an environments
+  directory.
 
 > [!IMPORTANT]
 > Use `sudo -E` if removing system-level configuration files requires superuser privileges.

@@ -79,7 +79,7 @@ def _add_uninstall(parser: ArgumentParser) -> None:
         action="store_true",
         required=False,
         help=(
-            "Removes the ~/.conda directory."
+            "Removes the ~/.conda directory, except for environments in ~/.conda/envs."
             " Not recommended when multiple conda installations are on the system"
             " or when running on an environments directory."
         ),
