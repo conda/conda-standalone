@@ -406,6 +406,42 @@ def test_uninstallation_remove_user_data(
         assert not dot_conda_dir.exists()
 
 
+def test_uninstallation_remove_user_data_keeps_environments(
+    mock_system_paths: dict[str, Path],
+    tmp_env: TmpEnvFixture,
+):
+    """Test that environments in ~/.conda/envs survive the removal of user data."""
+    dot_conda_dir = mock_system_paths["home"] / ".conda"
+    user_env_file = dot_conda_dir / "envs" / "user_env" / "conda-meta" / "history"
+    user_env_file.parent.mkdir(parents=True)
+    user_env_file.touch()
+    linked_dir = mock_system_paths["home"] / "linked"
+    linked_dir.mkdir()
+    if not ON_WIN:
+        (dot_conda_dir / "pkgs").symlink_to(linked_dir)
+    with tmp_env(shallow=False) as base_env:
+        assert (dot_conda_dir / "environments.txt").exists()
+        run_uninstaller(base_env, remove_user_data=True)
+        assert not base_env.exists()
+    assert user_env_file.exists()
+    assert list(dot_conda_dir.iterdir()) == [dot_conda_dir / "envs"]
+    assert linked_dir.exists()
+
+
+def test_uninstallation_remove_user_data_empty_envs_dir(
+    mock_system_paths: dict[str, Path],
+    tmp_env: TmpEnvFixture,
+):
+    """Test that an environments directory without environments is removed."""
+    dot_conda_dir = mock_system_paths["home"] / ".conda"
+    envs_dir = dot_conda_dir / "envs"
+    envs_dir.mkdir(parents=True)
+    (envs_dir / ".conda_envs_dir_test").touch()
+    with tmp_env(shallow=False) as base_env:
+        run_uninstaller(base_env, remove_user_data=True)
+    assert not dot_conda_dir.exists()
+
+
 @pytest.mark.parametrize("remove", ("user", "system", "all"))
 @pytest.mark.skipif(not ON_CI, reason="CI only - Writes to system files")
 def test_uninstallation_remove_config_files(

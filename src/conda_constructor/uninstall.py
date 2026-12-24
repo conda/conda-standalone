@@ -25,6 +25,9 @@ from conda.notices.cache import get_notices_cache_dir
 from menuinst.cli.cli import install as install_shortcut
 from ruamel.yaml import YAML
 
+# See: https://github.com/conda/conda/blob/475e6acbdc98122fcbef4733eb8cb8689324c1c8/conda/gateways/disk/create.py#L482-L488
+ENVS_DIR_MAGIC_FILE = ".conda_envs_dir_test"
+
 logger = logging.getLogger()
 # On Windows, these warnings are expected because the uninstaller may still be
 # accessing files (like install.log) that conda cannot rename.
@@ -42,10 +45,10 @@ def _remove_file_directory(file: Path, raise_on_error: bool = False):
     try:
         if not file.exists():
             return
-        if file.is_dir():
-            rmtree(file)
-        elif file.is_symlink() or file.is_file():
+        if file.is_symlink() or file.is_file():
             file.unlink()
+        elif file.is_dir():
+            rmtree(file)
     except PermissionError as e:
         message = (
             f"Could not remove {file}. "
@@ -270,6 +273,26 @@ def _remove_caches():
     _remove_config_file_and_parents(notices_dir)
 
 
+def _remove_user_data():
+    """
+    Remove the ~/.conda directory, but keep the environments inside.
+
+    Environments are created in ~/.conda/envs by default if the user
+    cannot write to the installation directory.
+    """
+    user_data_dir = Path("~/.conda").expanduser()
+    envs_dir = user_data_dir / "envs"
+    if not envs_dir.is_dir() or all(
+        file.name == ENVS_DIR_MAGIC_FILE for file in envs_dir.iterdir()
+    ):
+        _remove_file_directory(user_data_dir)
+        return
+    print(f"Keeping environments in {envs_dir}.")
+    for file in user_data_dir.iterdir():
+        if file != envs_dir:
+            _remove_file_directory(file)
+
+
 def _remove_config_files(remove_config_files: str):
     for config_file in context.config_files:
         if not isinstance(config_file, Path):
@@ -351,10 +374,7 @@ def uninstall(
     This command also provides options to remove various cache and configuration
     files to fully remove a conda installation.
     """
-    # See: https://github.com/conda/conda/blob/475e6acbdc98122fcbef4733eb8cb8689324c1c8/conda/gateways/disk/create.py#L482-L488
-    envs_dir_magic_file = ".conda_envs_dir_test"
-
-    if not (prefix / PREFIX_MAGIC_FILE).exists() and not (prefix / envs_dir_magic_file).exists():
+    if not (prefix / PREFIX_MAGIC_FILE).exists() and not (prefix / ENVS_DIR_MAGIC_FILE).exists():
         raise OSError(f"{prefix} is not a valid conda environment or environments directory.")
 
     if context.active_prefix:
@@ -394,7 +414,7 @@ def uninstall(
     # tries to delete itself (it gets renamed to a .conda_trash file).
     # In that case, the directory cannot be deleted - this needs to be
     # done by the uninstaller.
-    if prefix.exists() and not any(file.name != envs_dir_magic_file for file in prefix.iterdir()):
+    if prefix.exists() and not any(file.name != ENVS_DIR_MAGIC_FILE for file in prefix.iterdir()):
         _remove_file_directory(prefix)
 
     if remove_caches:
@@ -407,7 +427,7 @@ def uninstall(
 
     if remove_user_data:
         print("Removing user data...")
-        _remove_file_directory(Path("~/.conda").expanduser())
+        _remove_user_data()
 
     # Remove default activation environment where possible.
     # Run this at the end because at this point, a lot of
